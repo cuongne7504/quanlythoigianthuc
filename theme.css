@@ -1,0 +1,78 @@
+/* Màu hồng cánh sen và vùng cuộn riêng cho nội dung. */
+:root {
+  color: #35262e;
+  background: #fff7fa;
+  scrollbar-color: #dca0ba #fff4f8;
+}
+
+body { background: #fff7fa; }
+.app-shell { height: 100dvh; min-height: 0; overflow: hidden; }
+.sidebar { border-color: #f2e4eb; }
+.main-content { min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.topbar { flex: none; border-color: #f2e4eb; }
+.page-content { width: 100%; min-height: 0; flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.page-content::-webkit-scrollbar, .table-scroll::-webkit-scrollbar, .today-list::-webkit-scrollbar { width: 10px; height: 10px; }
+.page-content::-webkit-scrollbar-thumb, .table-scroll::-webkit-scrollbar-thumb, .today-list::-webkit-scrollbar-thumb { background: #dca0ba; border: 3px solid #fff7fa; border-radius: 12px; }
+.page-content::-webkit-scrollbar-track, .table-scroll::-webkit-scrollbar-track, .today-list::-webkit-scrollbar-track { background: #fff7fa; }
+.table-card .table-scroll, .people-card .table-scroll { max-height: min(58dvh, 620px); overflow: auto; scrollbar-gutter: stable; }
+.table-scroll th { position: sticky; top: 0; z-index: 1; }
+.today-list { max-height: 365px; overflow-y: auto; padding-right: 4px; }
+
+.brand-dot, .heading-period { color: #cf3d7c; }
+.brand-mark { background: #fce0ec; }
+.brand-mark span { background: #c53674; }
+.nav-link:hover, .nav-link.active { background: #fde7f0; color: #a5245e; }
+.storage-dot, .live-indicator span { background: #d64b89; }
+.live-indicator, .eyebrow { color: #c23572; }
+.sidebar-foot { border-color: #f5e7ee; }
+.button-light { border-color: #f0dfe7; color: #62414f; }
+.button-light:hover { background: #fff0f6; }
+.button-primary { background: #d64384; color: #fff; }
+.button-primary:hover { background: #bc2c6c; }
+.button-dark { background: #432b39; }
+.button-dark:hover { background: #604052; }
+.stat-card, .card { border-color: #f2e3ea; box-shadow: 0 3px 20px rgba(108, 37, 72, .025); }
+.stat-icon.violet { background: #f8e8f3; color: #b55a95; }
+.stat-icon.green { background: #fce2ee; color: #cf3d7c; }
+.stat-icon.orange { background: #fbeaf1; color: #db759d; }
+.shift-badge { background: #fce5ef; color: #b5316b; }
+.count-pill { background: #fff0f5; color: #a96986; }
+.select-wrap select, .report-controls select, .person-dialog input { border-color: #f0dfe7; color: #49323e; }
+.select-wrap select:focus, .report-controls select:focus, .person-dialog input:focus { border-color: #cf4380; box-shadow: 0 0 0 3px #fce0ed; }
+.time-display { border-color: #f5dce8; background: #fff6fa; }
+.time-display span:first-child, .time-display span:last-child { color: #a5798d; }
+.time-display strong { color: #502b3e; }
+.status-line strong { color: #ac2d68; }
+.timeline-head, .activity-row { border-color: #f5e9ee; }
+.avatar { background: #fce3ed; color: #bc3671; }
+.activity-time strong { color: #9b2b61; }
+.empty-mini .empty-symbol { color: #d88cab; }
+.segmented { background: #f8eaf0; }
+.segmented button.selected { color: #ac2e69; box-shadow: 0 1px 5px #e9d2de; }
+.icon-button { border-color: #f0dfe7; color: #8b5b71; }
+.icon-button:hover { background: #fff0f6; }
+#period-label { color: #684457; }
+.report-summary > div { background: #fce3ee; border-color: #f7d7e5; }
+.report-summary > div:nth-child(2) { background: #f9eaf3; border-color: #f1dce9; }
+.report-summary > div:nth-child(3) { background: #fff0f5; border-color: #f6dfe9; }
+.report-summary span, .report-summary > div:nth-child(2) span, .report-summary > div:nth-child(3) span { color: #aa5f82; }
+th { background: #fff8fb; color: #a47b8f; }
+td { border-color: #f5e8ee; }
+td:first-child, td:last-child { color: #56374a; }
+.shift-chip { background: #fce5ef; color: #b33270; }
+.shift-chip.afternoon { background: #fae9f5; color: #a34188; }
+.status-pill.working { background: #fce1ed; color: #b52e6d; }
+.row-actions button { border-color: #f0dfe7; }
+.row-actions button:hover { background: #fff0f6; }
+.person-dialog { border-color: #f0dfe7; box-shadow: 0 20px 70px #6e254633; }
+.person-dialog::backdrop { background: #30152276; }
+.toast { background: #642d48; box-shadow: 0 10px 35px #642d4833; }
+.text-button { color: #ba3470; }
+
+@media (max-width: 720px) {
+  .app-shell { display: flex; flex-direction: column; }
+  .sidebar { width: 100%; flex: none; border-color: #f2e4eb; }
+  .main-content { height: auto; flex: 1; }
+  .page-content { padding-bottom: 32px; }
+  .table-card .table-scroll, .people-card .table-scroll { max-height: 55dvh; }
+}

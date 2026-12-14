@@ -147,7 +147,7 @@
     }
 
     $('#today-list').innerHTML = todaySessions.length
-      ? [...todaySessions].sort((a, b) => new Date(b.inAt) - new Date(a.inAt)).slice(0, 6).map((session) => {
+      ? [...todaySessions].sort((a, b) => new Date(b.inAt) - new Date(a.inAt)).map((session) => {
         const name = personName(session.personId);
         return `<div class="activity-row"><div class="activity-person"><span class="avatar">${escapeHtml(initials(name))}</span><div><strong>${escapeHtml(name)}</strong><small>${shiftLabel(session.shift)}</small></div></div><span class="activity-time"><strong>${timeText(session.inAt)}</strong> → ${session.outAt ? timeText(session.outAt) : 'Đang làm'}</span></div>`;
       }).join('')

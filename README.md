@@ -1,4 +1,4 @@
-# Nhịp Làm — web chấm công nhân sự
+# Quan tâm cốt — web chấm công nhân sự
 
 Trang web tĩnh dành cho GitHub Pages. Mở `index.html` để dùng trực tiếp hoặc truy cập trang Pages sau khi triển khai.
 
