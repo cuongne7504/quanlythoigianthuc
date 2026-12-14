@@ -1,0 +1,398 @@
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'nhip-lam-v1';
+  const $ = (selector) => document.querySelector(selector);
+  const state = loadState();
+  let selectedPersonId = state.people.find((person) => !person.archived)?.id || '';
+  let reportPersonId = 'all';
+  let reportMode = 'week';
+  let periodOffset = 0;
+  let editingPersonId = null;
+  let toastTimer;
+
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return {
+        people: Array.isArray(saved.people) ? saved.people : [],
+        sessions: Array.isArray(saved.sessions) ? saved.sessions : []
+      };
+    } catch {
+      return { people: [], sessions: [] };
+    }
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      return true;
+    } catch {
+      toast('Không lưu được dữ liệu. Hãy kiểm tra bộ nhớ trình duyệt.');
+      return false;
+    }
+  }
+
+  function uid() {
+    return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  }
+
+  function localDateKey(date) {
+    const d = new Date(date);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function fromDateKey(key) {
+    const [year, month, day] = key.split('-').map(Number);
+    return new Date(year, month - 1, day);
+  }
+
+  function timeText(value) {
+    return new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(value));
+  }
+
+  function dateText(value, options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) {
+    return new Intl.DateTimeFormat('vi-VN', options).format(new Date(value));
+  }
+
+  function shiftOf(date) {
+    return new Date(date).getHours() < 12 ? 'morning' : 'afternoon';
+  }
+
+  function shiftLabel(shift) {
+    return shift === 'morning' ? 'Ca sáng' : 'Ca chiều';
+  }
+
+  function personName(id) {
+    return state.people.find((person) => person.id === id)?.name || 'Nhân sự đã xóa';
+  }
+
+  function activeSession(id) {
+    return state.sessions.find((session) => session.personId === id && !session.outAt);
+  }
+
+  function sessionMs(session, now = new Date()) {
+    return Math.max(0, new Date(session.outAt || now).getTime() - new Date(session.inAt).getTime());
+  }
+
+  function durationText(ms) {
+    const minutes = Math.floor(ms / 60000);
+    return `${Math.floor(minutes / 60)} giờ ${String(minutes % 60).padStart(2, '0')} phút`;
+  }
+
+  function shortDuration(ms) {
+    return `${(ms / 3600000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}`;
+  }
+
+  function initials(name) {
+    return name.trim().split(/\s+/).slice(-2).map((part) => part[0]?.toUpperCase() || '').join('');
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+  }
+
+  function toast(message) {
+    const el = $('#toast');
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 3300);
+  }
+
+  function renderClock() {
+    const now = new Date();
+    const clock = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(now);
+    $('#header-clock').textContent = clock;
+    $('#main-clock').textContent = clock;
+    $('#clock-date').textContent = dateText(now);
+    $('#current-shift').textContent = shiftLabel(shiftOf(now));
+    $('#today-label').textContent = dateText(now);
+  }
+
+  function renderSelectors() {
+    const activePeople = state.people.filter((person) => !person.archived);
+    if (!activePeople.some((person) => person.id === selectedPersonId)) selectedPersonId = activePeople[0]?.id || '';
+    $('#employee-select').innerHTML = activePeople.length
+      ? activePeople.map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.name)}</option>`).join('')
+      : '<option value="">Chưa có nhân sự</option>';
+    $('#employee-select').value = selectedPersonId;
+
+    const reportPeople = state.people.filter((person) => !person.archived || state.sessions.some((session) => session.personId === person.id));
+    $('#report-person').innerHTML = '<option value="all">Tất cả nhân sự</option>' + reportPeople.map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.name)}</option>`).join('');
+    if (!reportPeople.some((person) => person.id === reportPersonId)) reportPersonId = 'all';
+    $('#report-person').value = reportPersonId;
+  }
+
+  function renderDashboard() {
+    const now = new Date();
+    const todayKey = localDateKey(now);
+    const todaySessions = state.sessions.filter((session) => localDateKey(session.inAt) === todayKey);
+    const activePeople = state.people.filter((person) => !person.archived);
+    $('#stat-people').textContent = activePeople.length;
+    $('#stat-working').textContent = activePeople.filter((person) => activeSession(person.id)).length;
+    $('#stat-hours').innerHTML = `${shortDuration(todaySessions.reduce((sum, session) => sum + sessionMs(session, now), 0))}<span class="stat-unit"> giờ</span>`;
+    $('#today-count').textContent = `${todaySessions.length} lượt`;
+
+    const selected = selectedPersonId ? activeSession(selectedPersonId) : null;
+    $('#employee-select').disabled = !activePeople.length;
+    $('#check-in-button').disabled = !selectedPersonId || !!selected;
+    $('#check-out-button').disabled = !selectedPersonId || !selected;
+    if (!selectedPersonId) {
+      $('#employee-status').textContent = 'Thêm nhân sự để bắt đầu chấm công.';
+    } else if (selected) {
+      $('#employee-status').innerHTML = `Đang làm việc từ <strong>&nbsp;${timeText(selected.inAt)} · ${shiftLabel(selected.shift)}&nbsp;</strong>`;
+    } else {
+      $('#employee-status').textContent = 'Chưa vào làm. Sẵn sàng ghi nhận giờ vào.';
+    }
+
+    $('#today-list').innerHTML = todaySessions.length
+      ? [...todaySessions].sort((a, b) => new Date(b.inAt) - new Date(a.inAt)).slice(0, 6).map((session) => {
+        const name = personName(session.personId);
+        return `<div class="activity-row"><div class="activity-person"><span class="avatar">${escapeHtml(initials(name))}</span><div><strong>${escapeHtml(name)}</strong><small>${shiftLabel(session.shift)}</small></div></div><span class="activity-time"><strong>${timeText(session.inAt)}</strong> → ${session.outAt ? timeText(session.outAt) : 'Đang làm'}</span></div>`;
+      }).join('')
+      : '<div class="empty-mini"><span class="empty-symbol">◷</span>Chưa có lượt chấm công hôm nay.<br>Chọn nhân sự và nhấn “Vào làm” để bắt đầu.</div>';
+  }
+
+  function periodBounds() {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    if (reportMode === 'week') {
+      start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + periodOffset * 7);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 7);
+      return { start, end, label: `${dateText(start, { day: '2-digit', month: '2-digit' })} – ${dateText(new Date(end.getTime() - 1), { day: '2-digit', month: '2-digit', year: 'numeric' })}` };
+    }
+    start.setDate(1);
+    start.setMonth(start.getMonth() + periodOffset);
+    const end = new Date(start.getFullYear(), start.getMonth() + 1, 1);
+    return { start, end, label: `Tháng ${start.getMonth() + 1}/${start.getFullYear()}` };
+  }
+
+  function reportRows() {
+    const { start, end } = periodBounds();
+    return state.sessions.filter((session) => {
+      const date = new Date(session.inAt);
+      return date >= start && date < end && (reportPersonId === 'all' || session.personId === reportPersonId);
+    }).sort((a, b) => new Date(b.inAt) - new Date(a.inAt));
+  }
+
+  function renderReport() {
+    const { label } = periodBounds();
+    const rows = reportRows();
+    const now = new Date();
+    $('#period-label').textContent = label;
+    $('#week-button').classList.toggle('selected', reportMode === 'week');
+    $('#month-button').classList.toggle('selected', reportMode === 'month');
+    $('#week-button').setAttribute('aria-pressed', reportMode === 'week');
+    $('#month-button').setAttribute('aria-pressed', reportMode === 'month');
+    $('#report-hours').textContent = durationText(rows.reduce((sum, session) => sum + sessionMs(session, now), 0));
+    $('#report-days').textContent = `${new Set(rows.map((session) => localDateKey(session.inAt))).size} ngày`;
+    $('#report-sessions').textContent = `${rows.length} lượt`;
+    $('#report-body').innerHTML = rows.map((session) => {
+      const date = dateText(session.inAt, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+      const shiftClass = session.shift === 'afternoon' ? ' afternoon' : '';
+      return `<tr><td>${escapeHtml(date)}</td><td>${escapeHtml(personName(session.personId))}</td><td><span class="shift-chip${shiftClass}">${shiftLabel(session.shift)}</span></td><td>${timeText(session.inAt)}</td><td class="${session.outAt ? '' : 'td-muted'}">${session.outAt ? timeText(session.outAt) : 'Đang làm'}</td><td>${durationText(sessionMs(session, now))}</td></tr>`;
+    }).join('');
+    $('#report-empty').classList.toggle('hidden', rows.length > 0);
+    $('#export-csv-button').disabled = rows.length === 0;
+  }
+
+  function renderPeople() {
+    const people = state.people.filter((person) => !person.archived);
+    const todayKey = localDateKey(new Date());
+    $('#people-count-label').textContent = `${people.length} nhân sự`;
+    $('#people-body').innerHTML = people.map((person) => {
+      const working = !!activeSession(person.id);
+      const hours = state.sessions.filter((session) => session.personId === person.id && localDateKey(session.inAt) === todayKey).reduce((sum, session) => sum + sessionMs(session), 0);
+      return `<tr><td><div class="person-cell"><span class="avatar">${escapeHtml(initials(person.name))}</span><div><strong>${escapeHtml(person.name)}</strong><small>Nhân sự</small></div></div></td><td><span class="status-pill${working ? ' working' : ''}">${working ? 'Đang làm việc' : 'Chưa vào làm'}</span></td><td>${durationText(hours)}</td><td><div class="row-actions"><button type="button" data-edit="${escapeHtml(person.id)}">Sửa</button><button type="button" class="delete" data-delete="${escapeHtml(person.id)}">Xóa</button></div></td></tr>`;
+    }).join('');
+    $('#people-empty').classList.toggle('hidden', people.length > 0);
+  }
+
+  function renderAll() {
+    renderClock();
+    renderSelectors();
+    renderDashboard();
+    renderReport();
+    renderPeople();
+  }
+
+  function showView(view) {
+    const names = { dashboard: 'Tổng quan', report: 'Báo cáo', people: 'Nhân sự' };
+    if (!names[view]) view = 'dashboard';
+    for (const name of Object.keys(names)) {
+      $(`#${name}-view`).classList.toggle('hidden', view !== name);
+      document.querySelector(`[data-view-link="${name}"]`).classList.toggle('active', view === name);
+    }
+    $('#breadcrumb-current').textContent = names[view];
+    if (view === 'report') renderReport();
+    if (view === 'people') renderPeople();
+  }
+
+  function checkIn() {
+    if (!selectedPersonId) return toast('Hãy thêm hoặc chọn nhân sự.');
+    if (activeSession(selectedPersonId)) return toast('Nhân sự này đã vào làm. Hãy ghi giờ ra trước.');
+    const now = new Date();
+    state.sessions.push({ id: uid(), personId: selectedPersonId, inAt: now.toISOString(), outAt: null, shift: shiftOf(now) });
+    saveState();
+    renderAll();
+    toast(`Đã ghi giờ vào lúc ${timeText(now)}.`);
+  }
+
+  function checkOut() {
+    if (!selectedPersonId) return toast('Hãy chọn nhân sự.');
+    const session = activeSession(selectedPersonId);
+    if (!session) return toast('Chưa có giờ vào để ghi giờ ra.');
+    const now = new Date();
+    session.outAt = now.toISOString();
+    saveState();
+    renderAll();
+    toast(`Đã ghi giờ ra lúc ${timeText(now)}.`);
+  }
+
+  function openPersonDialog(id = null) {
+    editingPersonId = id;
+    $('#dialog-title').textContent = id ? 'Sửa nhân sự' : 'Thêm nhân sự';
+    $('#person-name').value = id ? personName(id) : '';
+    $('#person-dialog').showModal();
+    $('#person-name').focus();
+  }
+
+  function savePerson(event) {
+    event.preventDefault();
+    const name = $('#person-name').value.trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    if (editingPersonId) {
+      const person = state.people.find((item) => item.id === editingPersonId);
+      if (person) person.name = name;
+      toast('Đã cập nhật nhân sự.');
+    } else {
+      const person = { id: uid(), name, archived: false };
+      state.people.push(person);
+      selectedPersonId = person.id;
+      toast('Đã thêm nhân sự.');
+    }
+    saveState();
+    $('#person-dialog').close();
+    renderAll();
+  }
+
+  function deletePerson(id) {
+    const person = state.people.find((item) => item.id === id);
+    if (!person) return;
+    if (activeSession(id)) return toast('Hãy ghi giờ ra trước khi xóa nhân sự.');
+    if (!confirm(`Xóa ${person.name} khỏi danh sách nhân sự? Lịch sử chấm công vẫn được giữ lại.`)) return;
+    person.archived = true;
+    saveState();
+    renderAll();
+    toast('Đã xóa nhân sự khỏi danh sách.');
+  }
+
+  function exportCsv() {
+    const rows = reportRows();
+    if (!rows.length) return;
+    const csvCell = (value) => {
+      const text = String(value);
+      const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const data = [['Ngày', 'Nhân sự', 'Ca', 'Giờ vào', 'Giờ ra', 'Thời gian (phút)'], ...rows.map((session) => [
+      localDateKey(session.inAt), personName(session.personId), shiftLabel(session.shift), timeText(session.inAt), session.outAt ? timeText(session.outAt) : 'Đang làm', Math.floor(sessionMs(session) / 60000)
+    ])];
+    const blob = new Blob(['\uFEFF', data.map((row) => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `bao-cao-cham-cong-${reportMode}-${localDateKey(periodBounds().start)}.csv`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function downloadFile(content, filename, type) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function backupData() {
+    downloadFile(JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), people: state.people, sessions: state.sessions }, null, 2), `sao-luu-cham-cong-${localDateKey(new Date())}.json`, 'application/json');
+  }
+
+  async function restoreData(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      if (!Array.isArray(data.people) || !Array.isArray(data.sessions) ||
+          !data.people.every((person) => typeof person.id === 'string' && typeof person.name === 'string' && person.name.trim()) ||
+          !data.sessions.every((session) => typeof session.id === 'string' && typeof session.personId === 'string' && !Number.isNaN(Date.parse(session.inAt)) && (session.outAt === null || !Number.isNaN(Date.parse(session.outAt))) && ['morning', 'afternoon'].includes(session.shift))) {
+        throw new Error('invalid backup');
+      }
+      if (!confirm('Khôi phục sẽ thay thế toàn bộ dữ liệu hiện có trên trình duyệt này. Tiếp tục?')) return;
+      state.people = data.people;
+      state.sessions = data.sessions;
+      selectedPersonId = '';
+      reportPersonId = 'all';
+      saveState();
+      renderAll();
+      toast('Đã khôi phục dữ liệu.');
+    } catch {
+      toast('Tệp sao lưu không hợp lệ.');
+    }
+  }
+
+  $('#employee-select').addEventListener('change', (event) => { selectedPersonId = event.target.value; renderDashboard(); });
+  $('#report-person').addEventListener('change', (event) => { reportPersonId = event.target.value; renderReport(); });
+  $('#check-in-button').addEventListener('click', checkIn);
+  $('#check-out-button').addEventListener('click', checkOut);
+  $('#open-add-person').addEventListener('click', () => openPersonDialog());
+  $('#person-form').addEventListener('submit', savePerson);
+  $('#close-dialog').addEventListener('click', () => $('#person-dialog').close());
+  $('#cancel-dialog').addEventListener('click', () => $('#person-dialog').close());
+  $('#people-body').addEventListener('click', (event) => {
+    const edit = event.target.closest('[data-edit]');
+    const remove = event.target.closest('[data-delete]');
+    if (edit) openPersonDialog(edit.dataset.edit);
+    if (remove) deletePerson(remove.dataset.delete);
+  });
+  $('#week-button').addEventListener('click', () => { reportMode = 'week'; periodOffset = 0; renderReport(); });
+  $('#month-button').addEventListener('click', () => { reportMode = 'month'; periodOffset = 0; renderReport(); });
+  $('#previous-period').addEventListener('click', () => { periodOffset--; renderReport(); });
+  $('#next-period').addEventListener('click', () => { periodOffset++; renderReport(); });
+  $('#export-csv-button').addEventListener('click', exportCsv);
+  $('#backup-button').addEventListener('click', backupData);
+  $('#restore-button').addEventListener('click', () => $('#restore-file').click());
+  $('#restore-file').addEventListener('change', restoreData);
+  $('#dashboard-report-button').addEventListener('click', () => { location.hash = 'bao-cao'; });
+  window.addEventListener('hashchange', () => showView(({ '#tong-quan': 'dashboard', '#bao-cao': 'report', '#nhan-su': 'people' })[location.hash]));
+  window.addEventListener('storage', (event) => {
+    if (event.key !== STORAGE_KEY) return;
+    const updated = loadState();
+    state.people = updated.people;
+    state.sessions = updated.sessions;
+    renderAll();
+  });
+
+  renderAll();
+  showView(({ '#tong-quan': 'dashboard', '#bao-cao': 'report', '#nhan-su': 'people' })[location.hash]);
+  let lastMinute = new Date().getMinutes();
+  setInterval(() => {
+    renderClock();
+    const minute = new Date().getMinutes();
+    if (minute !== lastMinute) {
+      lastMinute = minute;
+      renderDashboard();
+      if (!$('#report-view').classList.contains('hidden')) renderReport();
+      if (!$('#people-view').classList.contains('hidden')) renderPeople();
+    }
+  }, 1000);
+})();
