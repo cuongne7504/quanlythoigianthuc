@@ -31,6 +31,8 @@ body { background: #fff7fa; }
 .button-primary:hover { background: #bc2c6c; }
 .button-dark { background: #432b39; }
 .button-dark:hover { background: #604052; }
+.clock-actions { display: block; }
+.clock-actions .button { width: 100%; }
 .stat-card, .card { border-color: #f2e3ea; box-shadow: 0 3px 20px rgba(108, 37, 72, .025); }
 .stat-icon.violet { background: #f8e8f3; color: #b55a95; }
 .stat-icon.green { background: #fce2ee; color: #cf3d7c; }

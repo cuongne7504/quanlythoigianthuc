@@ -10,6 +10,7 @@
   let periodOffset = 0;
   let editingPersonId = null;
   let toastTimer;
+  let lastAttendanceAction = 0;
 
   function loadState() {
     try {
@@ -161,8 +162,13 @@
 
     const selected = selectedPersonId ? activeSession(selectedPersonId) : null;
     $('#employee-select').disabled = !activePeople.length;
-    $('#check-in-button').disabled = !selectedPersonId || !!selected;
-    $('#check-out-button').disabled = !selectedPersonId || !selected;
+    const attendanceButton = $('#attendance-button');
+    attendanceButton.disabled = !selectedPersonId;
+    attendanceButton.classList.toggle('button-primary', !selected);
+    attendanceButton.classList.toggle('button-dark', !!selected);
+    attendanceButton.innerHTML = selected
+      ? '<span class="action-arrow">↘</span> Ra về'
+      : '<span class="action-arrow">↗</span> Vào làm';
     if (!selectedPersonId) {
       $('#employee-status').textContent = 'Thêm nhân sự để bắt đầu chấm công.';
     } else if (selected) {
@@ -406,8 +412,12 @@
 
   $('#employee-select').addEventListener('change', (event) => { selectedPersonId = event.target.value; renderDashboard(); });
   $('#report-person').addEventListener('change', (event) => { reportPersonId = event.target.value; renderReport(); });
-  $('#check-in-button').addEventListener('click', checkIn);
-  $('#check-out-button').addEventListener('click', checkOut);
+  $('#attendance-button').addEventListener('click', () => {
+    if (Date.now() - lastAttendanceAction < 2000) return toast('Đợi 2 giây trước khi chấm công tiếp.');
+    lastAttendanceAction = Date.now();
+    if (activeSession(selectedPersonId)) checkOut();
+    else checkIn();
+  });
   $('#open-add-person').addEventListener('click', () => openPersonDialog());
   $('#person-form').addEventListener('submit', savePerson);
   $('#close-dialog').addEventListener('click', () => $('#person-dialog').close());
