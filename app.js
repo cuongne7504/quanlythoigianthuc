@@ -9,6 +9,7 @@
   let reportMode = 'week';
   let periodOffset = 0;
   let editingPersonId = null;
+  let editingSessionId = null;
   let toastTimer;
   let lastAttendanceAction = 0;
 
@@ -134,10 +135,12 @@
   function renderSelectors() {
     const activePeople = state.people.filter((person) => !person.archived);
     if (!activePeople.some((person) => person.id === selectedPersonId)) selectedPersonId = activePeople[0]?.id || '';
-    $('#employee-select').innerHTML = activePeople.length
-      ? activePeople.map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.name)}</option>`).join('')
-      : '<option value="">Chưa có nhân sự</option>';
-    $('#employee-select').value = selectedPersonId;
+    $('#employee-choices').innerHTML = activePeople.length
+      ? activePeople.map((person) => `<label class="employee-choice"><input type="radio" name="attendance-person" value="${escapeHtml(person.id)}" ${person.id === selectedPersonId ? 'checked' : ''}><span>${escapeHtml(person.name)}</span></label>`).join('')
+      : '<div class="empty-mini">Chưa có nhân sự.</div>';
+    const backdatePersonId = $('#backdate-dialog').open ? $('#backdate-person').value : selectedPersonId;
+    $('#backdate-person').innerHTML = activePeople.map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.name)}</option>`).join('');
+    $('#backdate-person').value = activePeople.some((person) => person.id === backdatePersonId) ? backdatePersonId : selectedPersonId;
 
     const reportPeople = state.people.filter((person) => !person.archived);
     $('#report-person').innerHTML = '<option value="all">Tất cả nhân sự</option>' + reportPeople.map((person) => `<option value="${escapeHtml(person.id)}">${escapeHtml(person.name)}</option>`).join('');
@@ -161,9 +164,9 @@
     $('#today-count').textContent = `${todayEvents.length} sự kiện`;
 
     const selected = selectedPersonId ? activeSession(selectedPersonId) : null;
-    $('#employee-select').disabled = !activePeople.length;
     const attendanceButton = $('#attendance-button');
     attendanceButton.disabled = !selectedPersonId;
+    $('#open-backdate').disabled = !selectedPersonId;
     attendanceButton.classList.toggle('button-primary', !selected);
     attendanceButton.classList.toggle('button-dark', !!selected);
     attendanceButton.innerHTML = selected
@@ -246,7 +249,6 @@
     $('#week-button').setAttribute('aria-pressed', reportMode === 'week');
     $('#month-button').setAttribute('aria-pressed', reportMode === 'month');
     $('#report-hours').textContent = durationText(sessions.reduce((sum, session) => sum + workMs(session, now), 0));
-    $('#report-days').textContent = `${new Set(sessions.map((session) => localDateKey(session.inAt))).size} ngày`;
     $('#report-sessions').textContent = `${sessions.length} lượt`;
     $('#report-body').innerHTML = rows.map((row) => {
       const date = dateText(row.inAt, { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -349,22 +351,124 @@
     toast('Đã xóa nhân sự khỏi danh sách.');
   }
 
+  function renderBackdateHistory() {
+    const personId = $('#backdate-person').value;
+    const dayKey = $('#backdate-date').value;
+    const sessions = state.sessions.filter((session) => session.personId === personId && localDateKey(session.inAt) === dayKey && session.outAt)
+      .sort((a, b) => new Date(a.inAt) - new Date(b.inAt));
+    $('#backdate-existing').innerHTML = sessions.length
+      ? sessions.map((session) => `<div class="backdate-entry"><span>${timeText(session.inAt)}–${timeText(session.outAt)} · ${durationText(workMs(session))}</span><button type="button" data-backdate-edit="${escapeHtml(session.id)}">Sửa</button><button type="button" data-backdate-delete="${escapeHtml(session.id)}">Xóa</button></div>`).join('')
+      : '<p>Chưa có lượt nào.</p>';
+  }
+
+  function resetBackdateForm() {
+    editingSessionId = null;
+    $('#backdate-title').textContent = 'Chấm bù ngày trước';
+    $('#save-backdate').textContent = 'Lưu chấm công';
+    $('#backdate-in').value = '08:00';
+    $('#backdate-out').value = '17:30';
+  }
+
+  function openBackdateDialog() {
+    if (!selectedPersonId) return toast('Hãy thêm nhân sự trước.');
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    resetBackdateForm();
+    $('#backdate-date').max = localDateKey(yesterday);
+    $('#backdate-date').value = localDateKey(yesterday);
+    $('#backdate-person').value = selectedPersonId;
+    renderBackdateHistory();
+    $('#backdate-dialog').showModal();
+  }
+
+  function saveBackdate(event) {
+    event.preventDefault();
+    const personId = $('#backdate-person').value;
+    const dayKey = $('#backdate-date').value;
+    const start = new Date(`${dayKey}T${$('#backdate-in').value}:00`);
+    const end = new Date(`${dayKey}T${$('#backdate-out').value}:00`);
+    if (!state.people.some((person) => person.id === personId && !person.archived)) return toast('Hãy chọn nhân sự đang quản lý.');
+    if (!dayKey || dayKey >= localDateKey(new Date()) || localDateKey(start) !== dayKey || localDateKey(end) !== dayKey) return toast('Chỉ chấm bù cho ngày trước hôm nay.');
+    if (!(start < end)) return toast('Giờ ra phải sau giờ vào trong cùng ngày.');
+    const overlap = state.sessions.some((session) => session.personId === personId && session.id !== editingSessionId && start < new Date(session.outAt || 8640000000000000) && end > new Date(session.inAt));
+    if (overlap) return toast('Khoảng giờ này trùng với lượt chấm công đã có.');
+    const original = editingSessionId ? state.sessions.find((session) => session.id === editingSessionId) : null;
+    if (editingSessionId && (!original || !original.outAt || original.personId !== personId || localDateKey(original.inAt) !== dayKey)) return toast('Không tìm thấy lượt cần sửa.');
+    const record = original || { id: uid(), personId };
+    record.inAt = start.toISOString();
+    record.outAt = end.toISOString();
+    record.shift = shiftOf(start);
+    if (!original) state.sessions.push(record);
+    if (!saveState()) return;
+    resetBackdateForm();
+    renderBackdateHistory();
+    renderAll();
+    toast(original ? 'Đã sửa lượt chấm công.' : 'Đã chấm bù ngày trước.');
+  }
+
+  function handleBackdateHistory(event) {
+    const edit = event.target.closest('[data-backdate-edit]');
+    const remove = event.target.closest('[data-backdate-delete]');
+    if (edit) {
+      const session = state.sessions.find((item) => item.id === edit.dataset.backdateEdit);
+      if (!session) return;
+      editingSessionId = session.id;
+      $('#backdate-title').textContent = 'Sửa giờ chấm công';
+      $('#save-backdate').textContent = 'Lưu thay đổi';
+      $('#backdate-in').value = timeText(session.inAt);
+      $('#backdate-out').value = timeText(session.outAt);
+      $('#backdate-in').focus();
+    }
+    if (remove) {
+      const session = state.sessions.find((item) => item.id === remove.dataset.backdateDelete);
+      if (!session || !confirm(`Xóa lượt ${timeText(session.inAt)}–${timeText(session.outAt)}?`)) return;
+      state.sessions = state.sessions.filter((item) => item.id !== session.id);
+      if (!saveState()) return;
+      resetBackdateForm();
+      renderBackdateHistory();
+      renderAll();
+      toast('Đã xóa lượt chấm công.');
+    }
+  }
+
   function exportCsv() {
-    const rows = groupedReportRows(reportRows());
-    if (!rows.length) return;
+    const sessions = reportRows();
+    if (!sessions.length) return;
     const csvCell = (value) => {
       const text = String(value);
       const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
       return `"${safe.replace(/"/g, '""')}"`;
     };
-    const data = [['Ngày', 'Nhân sự', 'Ca', 'Số lượt', 'Giờ vào đầu tiên', 'Giờ ra cuối cùng', 'Có mặt (phút)', 'Giờ công ca (phút)', 'Giờ công ngày (phút)'], ...rows.map((row) => [
-      row.dayKey, personName(row.personId), shiftLabel(row.shift), row.count, timeText(row.inAt), row.open ? 'Đang làm' : timeText(row.outAt), Math.floor(row.duration / 60000), Math.floor(row.workDuration / 60000), Math.floor(row.dayTotal / 60000)
-    ])];
+    const days = new Map();
+    for (const session of sessions) {
+      const key = `${localDateKey(session.inAt)}|${session.personId}`;
+      if (!days.has(key)) days.set(key, { dayKey: localDateKey(session.inAt), personId: session.personId, all: [] });
+      const day = days.get(key);
+      day.all.push(session);
+    }
+    const period = periodBounds();
+    const hours = (ms) => (Math.floor(ms / 60000) / 60).toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const data = [
+      ['BÁO CÁO CHẤM CÔNG'],
+      ['Kỳ', `${localDateKey(period.start)} đến ${localDateKey(new Date(period.end.getTime() - 1))}`],
+      ['Nhân sự', reportPersonId === 'all' ? 'Tất cả nhân sự' : personName(reportPersonId)],
+      [],
+      ['Ngày', 'Nhân sự', 'Vào sáng', 'Ra sáng', 'Vào chiều', 'Ra chiều', 'Số lượt', 'Có mặt (giờ)', 'Giờ công (giờ)', 'Trạng thái'],
+      ...[...days.values()].sort((a, b) => a.dayKey.localeCompare(b.dayKey) || personName(a.personId).localeCompare(personName(b.personId), 'vi')).map((day) => {
+        const eventTime = (type, morning) => {
+          const values = day.all.map((item) => item[type]).filter(Boolean).filter((value) => (new Date(value).getHours() < 12) === morning);
+          return values.length ? timeText(type === 'inAt' ? values.reduce((a, b) => new Date(a) < new Date(b) ? a : b) : values.reduce((a, b) => new Date(a) > new Date(b) ? a : b)) : '';
+        };
+        return [day.dayKey, personName(day.personId), eventTime('inAt', true), eventTime('outAt', true), eventTime('inAt', false), eventTime('outAt', false), day.all.length,
+          hours(day.all.reduce((sum, item) => sum + sessionMs(item), 0)), hours(day.all.reduce((sum, item) => sum + workMs(item), 0)), day.all.some((item) => !item.outAt) ? 'Đang làm' : 'Đã hoàn tất'];
+      })
+    ];
+    data.push([], ['TỔNG CỘNG', '', '', '', '', '', sessions.length, hours(sessions.reduce((sum, item) => sum + sessionMs(item), 0)), hours(sessions.reduce((sum, item) => sum + workMs(item), 0))]);
     const blob = new Blob(['\uFEFF', data.map((row) => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `bao-cao-cham-cong-${reportMode}-${localDateKey(periodBounds().start)}.csv`;
+    link.download = `bao-cao-cham-cong-${reportMode}-${localDateKey(period.start)}-${reportPersonId === 'all' ? 'tat-ca' : 'nhan-su'}.csv`;
     document.body.append(link);
     link.click();
     link.remove();
@@ -410,7 +514,11 @@
     }
   }
 
-  $('#employee-select').addEventListener('change', (event) => { selectedPersonId = event.target.value; renderDashboard(); });
+  $('#employee-choices').addEventListener('change', (event) => {
+    if (!event.target.matches('input[name="attendance-person"]')) return;
+    selectedPersonId = event.target.value;
+    renderDashboard();
+  });
   $('#report-person').addEventListener('change', (event) => { reportPersonId = event.target.value; renderReport(); });
   $('#attendance-button').addEventListener('click', () => {
     if (Date.now() - lastAttendanceAction < 2000) return toast('Đợi 2 giây trước khi chấm công tiếp.');
@@ -422,6 +530,13 @@
   $('#person-form').addEventListener('submit', savePerson);
   $('#close-dialog').addEventListener('click', () => $('#person-dialog').close());
   $('#cancel-dialog').addEventListener('click', () => $('#person-dialog').close());
+  $('#open-backdate').addEventListener('click', openBackdateDialog);
+  $('#backdate-form').addEventListener('submit', saveBackdate);
+  $('#close-backdate').addEventListener('click', () => $('#backdate-dialog').close());
+  $('#cancel-backdate').addEventListener('click', () => $('#backdate-dialog').close());
+  $('#backdate-person').addEventListener('change', () => { resetBackdateForm(); renderBackdateHistory(); });
+  $('#backdate-date').addEventListener('change', () => { resetBackdateForm(); renderBackdateHistory(); });
+  $('#backdate-existing').addEventListener('click', handleBackdateHistory);
   $('#people-body').addEventListener('click', (event) => {
     const edit = event.target.closest('[data-edit]');
     const remove = event.target.closest('[data-delete]');
