@@ -46,6 +46,9 @@ body { background: #fff7fa; }
 .timeline-head, .activity-row { border-color: #f5e9ee; }
 .avatar { background: #fce3ed; color: #bc3671; }
 .activity-time strong { color: #9b2b61; }
+.event-badge { display: inline-block; min-width: 35px; margin-right: 4px; padding: 5px 7px; border-radius: 5px; text-align: center; font-size: 10px; font-weight: 800; }
+.event-badge.in { background: #fce0ed; color: #af2e68; }
+.event-badge.out { background: #f1e8ef; color: #735269; }
 .empty-mini .empty-symbol { color: #d88cab; }
 .segmented { background: #f8eaf0; }
 .segmented button.selected { color: #ac2e69; box-shadow: 0 1px 5px #e9d2de; }
