@@ -47,7 +47,7 @@
             <div class="stats-grid">
               <article class="stat-card"><div class="stat-top"><span>TỔNG NHÂN SỰ</span><span class="stat-icon violet">♧</span></div><div class="stat-value" id="stat-people">0</div><div class="stat-caption">Đang được quản lý</div></article>
               <article class="stat-card"><div class="stat-top"><span>ĐANG LÀM VIỆC</span><span class="stat-icon green">◷</span></div><div class="stat-value" id="stat-working">0</div><div class="stat-caption">Đã vào, chưa ghi nhận ra</div></article>
-              <article class="stat-card"><div class="stat-top"><span>GIỜ LÀM HÔM NAY</span><span class="stat-icon orange">◴</span></div><div class="stat-value" id="stat-hours">0<span class="stat-unit"> giờ</span></div><div class="stat-caption">Tổng giờ của toàn đội</div></article>
+              <article class="stat-card"><div class="stat-top"><span>GIỜ CÔNG HÔM NAY</span><span class="stat-icon orange">◴</span></div><div class="stat-value" id="stat-hours">0<span class="stat-unit"> giờ</span></div><div class="stat-caption">Theo khung giờ 08:00–17:30</div></article>
             </div>
 
             <div class="dashboard-grid">
@@ -58,7 +58,7 @@
                 <div class="time-display"><span>GIỜ HIỆN TẠI TRÊN MÁY</span><strong id="main-clock">--:--:--</strong><span id="clock-date"></span></div>
                 <div id="employee-status" class="status-line" aria-live="polite"></div>
                 <div class="clock-actions"><button class="button button-primary" id="check-in-button" type="button"><span class="action-arrow">↗</span> Vào làm</button><button class="button button-dark" id="check-out-button" type="button"><span class="action-arrow">↘</span> Ra về</button></div>
-                <p class="card-footnote">Ca sáng trước 12:00 · Ca chiều từ 12:00. Giờ được ghi ngay khi bạn nhấn nút.</p>
+                <p class="card-footnote">Giờ công: 08:00–12:00 và 13:30–17:30 (8 giờ/ngày). Giờ vào/ra thực tế được ghi khi nhấn nút.</p>
               </section>
 
               <section class="card today-card" aria-labelledby="today-title">
@@ -72,13 +72,13 @@
           <section id="report-view" class="view hidden" aria-labelledby="report-title">
             <div class="page-heading"><div><div class="eyebrow">THỐNG KÊ THỜI GIAN</div><h1 id="report-title">Báo cáo chấm công<span class="heading-period">.</span></h1><p class="subheading">Xem giờ vào, giờ ra và tổng thời gian làm việc từng ngày.</p></div><button class="button button-light" id="export-csv-button" type="button">↓ Xuất CSV</button></div>
             <div class="report-toolbar card"><div class="segmented" role="group" aria-label="Khoảng báo cáo"><button type="button" id="week-button" class="selected" aria-pressed="true">Theo tuần</button><button type="button" id="month-button" aria-pressed="false">Theo tháng</button></div><div class="report-controls"><label for="report-person">Nhân sự</label><select id="report-person"><option value="all">Tất cả nhân sự</option></select><button type="button" id="previous-period" class="icon-button" aria-label="Kỳ trước">‹</button><strong id="period-label"></strong><button type="button" id="next-period" class="icon-button" aria-label="Kỳ sau">›</button></div></div>
-            <div class="report-summary"><div><span>TỔNG GIỜ TRONG KỲ</span><strong id="report-hours">0 giờ 00 phút</strong></div><div><span>NGÀY CÓ CHẤM CÔNG</span><strong id="report-days">0 ngày</strong></div><div><span>LƯỢT VÀO / RA</span><strong id="report-sessions">0 lượt</strong></div></div>
-            <div class="card table-card"><div class="table-header"><div><h2>Chi tiết theo ngày</h2><p id="report-description">Các lượt cùng ca được gộp; thời gian làm là tổng các lượt đã chấm</p></div></div><div class="table-scroll"><table><thead><tr><th>NGÀY</th><th>NHÂN SỰ</th><th>CA</th><th>GIỜ VÀO</th><th>GIỜ RA</th><th>GIỜ LÀM CA</th><th>TỔNG NGÀY</th></tr></thead><tbody id="report-body"></tbody></table></div><div id="report-empty" class="empty-state hidden">Chưa có dữ liệu chấm công trong kỳ này.</div></div>
+            <div class="report-summary"><div><span>GIỜ CÔNG TRONG KỲ</span><strong id="report-hours">0 giờ 00 phút</strong></div><div><span>NGÀY CÓ CHẤM CÔNG</span><strong id="report-days">0 ngày</strong></div><div><span>LƯỢT VÀO / RA</span><strong id="report-sessions">0 lượt</strong></div></div>
+            <div class="card table-card"><div class="table-header"><div><h2>Chi tiết theo ngày</h2><p id="report-description">Giờ công tính trong 08:00–12:00, 13:30–17:30; các lượt cùng ca được gộp</p></div></div><div class="table-scroll"><table><thead><tr><th>NGÀY</th><th>NHÂN SỰ</th><th>CA</th><th>GIỜ VÀO</th><th>GIỜ RA</th><th>CÓ MẶT</th><th>GIỜ CÔNG NGÀY</th></tr></thead><tbody id="report-body"></tbody></table></div><div id="report-empty" class="empty-state hidden">Chưa có dữ liệu chấm công trong kỳ này.</div></div>
           </section>
 
           <section id="people-view" class="view hidden" aria-labelledby="people-title">
             <div class="page-heading"><div><div class="eyebrow">ĐỘI NGŨ CỦA BẠN</div><h1 id="people-title">Quản lý nhân sự<span class="heading-period">.</span></h1><p class="subheading">Thêm người mới và theo dõi trạng thái làm việc hôm nay.</p></div><button class="button button-primary" id="open-add-person" type="button">＋ Thêm nhân sự</button></div>
-            <div class="card people-card"><div class="table-header"><div><h2>Danh sách nhân sự</h2><p id="people-count-label">0 nhân sự</p></div></div><div class="table-scroll"><table><thead><tr><th>NHÂN SỰ</th><th>TRẠNG THÁI</th><th>GIỜ HÔM NAY</th><th>THAO TÁC</th></tr></thead><tbody id="people-body"></tbody></table></div><div id="people-empty" class="empty-state hidden">Chưa có nhân sự. Hãy thêm người đầu tiên để bắt đầu chấm công.</div></div>
+            <div class="card people-card"><div class="table-header"><div><h2>Danh sách nhân sự</h2><p id="people-count-label">0 nhân sự</p></div></div><div class="table-scroll"><table><thead><tr><th>NHÂN SỰ</th><th>TRẠNG THÁI</th><th>GIỜ CÔNG HÔM NAY</th><th>THAO TÁC</th></tr></thead><tbody id="people-body"></tbody></table></div><div id="people-empty" class="empty-state hidden">Chưa có nhân sự. Hãy thêm người đầu tiên để bắt đầu chấm công.</div></div>
             <div class="data-tools"><p class="people-note">Xóa nhân sự sẽ ẩn người đó khỏi các màn hình. Lịch sử vẫn nằm trong bản sao lưu JSON.</p><div><button class="text-button" id="backup-button" type="button">↓ Sao lưu dữ liệu</button><button class="text-button" id="restore-button" type="button">↑ Khôi phục dữ liệu</button><input id="restore-file" class="hidden" type="file" accept="application/json,.json" /></div></div>
           </section>
         </div>

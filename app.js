@@ -75,6 +75,26 @@
     return Math.max(0, new Date(session.outAt || now).getTime() - new Date(session.inAt).getTime());
   }
 
+  function workMs(session, now = new Date()) {
+    const start = new Date(session.inAt).getTime();
+    const end = new Date(session.outAt || now).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return 0;
+    const day = new Date(start);
+    day.setHours(0, 0, 0, 0);
+    let total = 0;
+    while (day.getTime() < end) {
+      for (const [fromHour, fromMinute, toHour, toMinute] of [[8, 0, 12, 0], [13, 30, 17, 30]]) {
+        const windowStart = new Date(day);
+        const windowEnd = new Date(day);
+        windowStart.setHours(fromHour, fromMinute, 0, 0);
+        windowEnd.setHours(toHour, toMinute, 0, 0);
+        total += Math.max(0, Math.min(end, windowEnd.getTime()) - Math.max(start, windowStart.getTime()));
+      }
+      day.setDate(day.getDate() + 1);
+    }
+    return total;
+  }
+
   function durationText(ms) {
     const minutes = Math.floor(ms / 60000);
     return `${Math.floor(minutes / 60)} giờ ${String(minutes % 60).padStart(2, '0')} phút`;
@@ -136,7 +156,7 @@
     ]).sort((a, b) => new Date(b.at) - new Date(a.at));
     $('#stat-people').textContent = activePeople.length;
     $('#stat-working').textContent = activePeople.filter((person) => activeSession(person.id)).length;
-    $('#stat-hours').innerHTML = `${shortDuration(todaySessions.reduce((sum, session) => sum + sessionMs(session, now), 0))}<span class="stat-unit"> giờ</span>`;
+    $('#stat-hours').innerHTML = `${shortDuration(todaySessions.reduce((sum, session) => sum + workMs(session, now), 0))}<span class="stat-unit"> giờ</span>`;
     $('#today-count').textContent = `${todayEvents.length} sự kiện`;
 
     const selected = selectedPersonId ? activeSession(selectedPersonId) : null;
@@ -191,15 +211,17 @@
       const dayPersonKey = `${dayKey}|${session.personId}`;
       const shiftKey = `${dayPersonKey}|${session.shift}`;
       const duration = sessionMs(session, now);
-      byDay.set(dayPersonKey, (byDay.get(dayPersonKey) || 0) + duration);
+      const workDuration = workMs(session, now);
+      byDay.set(dayPersonKey, (byDay.get(dayPersonKey) || 0) + workDuration);
       const row = byShift.get(shiftKey) || {
         dayKey, personId: session.personId, shift: session.shift,
-        inAt: session.inAt, outAt: session.outAt, duration: 0, count: 0, open: false
+        inAt: session.inAt, outAt: session.outAt, duration: 0, workDuration: 0, count: 0, open: false
       };
       if (new Date(session.inAt) < new Date(row.inAt)) row.inAt = session.inAt;
       if (session.outAt && (!row.outAt || new Date(session.outAt) > new Date(row.outAt))) row.outAt = session.outAt;
       row.open ||= !session.outAt;
       row.duration += duration;
+      row.workDuration += workDuration;
       row.count++;
       byShift.set(shiftKey, row);
     }
@@ -217,7 +239,7 @@
     $('#month-button').classList.toggle('selected', reportMode === 'month');
     $('#week-button').setAttribute('aria-pressed', reportMode === 'week');
     $('#month-button').setAttribute('aria-pressed', reportMode === 'month');
-    $('#report-hours').textContent = durationText(sessions.reduce((sum, session) => sum + sessionMs(session, now), 0));
+    $('#report-hours').textContent = durationText(sessions.reduce((sum, session) => sum + workMs(session, now), 0));
     $('#report-days').textContent = `${new Set(sessions.map((session) => localDateKey(session.inAt))).size} ngày`;
     $('#report-sessions').textContent = `${sessions.length} lượt`;
     $('#report-body').innerHTML = rows.map((row) => {
@@ -236,7 +258,7 @@
     $('#people-count-label').textContent = `${people.length} nhân sự`;
     $('#people-body').innerHTML = people.map((person) => {
       const working = !!activeSession(person.id);
-      const hours = state.sessions.filter((session) => session.personId === person.id && localDateKey(session.inAt) === todayKey).reduce((sum, session) => sum + sessionMs(session), 0);
+      const hours = state.sessions.filter((session) => session.personId === person.id && localDateKey(session.inAt) === todayKey).reduce((sum, session) => sum + workMs(session), 0);
       return `<tr><td><div class="person-cell"><span class="avatar">${escapeHtml(initials(person.name))}</span><div><strong>${escapeHtml(person.name)}</strong><small>Nhân sự</small></div></div></td><td><span class="status-pill${working ? ' working' : ''}">${working ? 'Đang làm việc' : 'Chưa vào làm'}</span></td><td>${durationText(hours)}</td><td><div class="row-actions"><button type="button" data-edit="${escapeHtml(person.id)}">Sửa</button><button type="button" class="delete" data-delete="${escapeHtml(person.id)}">Xóa</button></div></td></tr>`;
     }).join('');
     $('#people-empty').classList.toggle('hidden', people.length > 0);
@@ -329,8 +351,8 @@
       const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
       return `"${safe.replace(/"/g, '""')}"`;
     };
-    const data = [['Ngày', 'Nhân sự', 'Ca', 'Số lượt', 'Giờ vào đầu tiên', 'Giờ ra cuối cùng', 'Giờ làm ca (phút)', 'Tổng ngày (phút)'], ...rows.map((row) => [
-      row.dayKey, personName(row.personId), shiftLabel(row.shift), row.count, timeText(row.inAt), row.open ? 'Đang làm' : timeText(row.outAt), Math.floor(row.duration / 60000), Math.floor(row.dayTotal / 60000)
+    const data = [['Ngày', 'Nhân sự', 'Ca', 'Số lượt', 'Giờ vào đầu tiên', 'Giờ ra cuối cùng', 'Có mặt (phút)', 'Giờ công ca (phút)', 'Giờ công ngày (phút)'], ...rows.map((row) => [
+      row.dayKey, personName(row.personId), shiftLabel(row.shift), row.count, timeText(row.inAt), row.open ? 'Đang làm' : timeText(row.outAt), Math.floor(row.duration / 60000), Math.floor(row.workDuration / 60000), Math.floor(row.dayTotal / 60000)
     ])];
     const blob = new Blob(['\uFEFF', data.map((row) => row.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
